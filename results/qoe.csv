@@ -1,0 +1,4 @@
+profile,startup_s,switches,stalls,stall_s,avg_kbps
+П1,0.26,0,0,0.0,1333
+П2,1.17,0,0,0.0,1333
+П3,3.31,1,0,0.0,393
