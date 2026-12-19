@@ -1,29 +1,59 @@
-graph TD
-    subgraph ClientNode ["Смартфон користувача (Клієнтський вузол)"]
-        AppNode["Мобільний застосунок FitTrack\n(React Native)"]
-        OS["Операційна система\n(iOS / Android)"]
-        HW["Апаратне забезпечення\n(Камера, Haptics, Пам'ять)"]
-        
+flowchart TD
+    subgraph ClientNode ["Периферійний / клієнтський вузол (ClientNode, ADR-0001, ADR-0007)"]
+        AppNode["Застосунок FitTrack<br/>(React Native)"]
+        OS["Операційна система<br/>(iOS / Android)"]
+        HW["Апаратне забезпечення<br/>(Камера, Haptics, Пам'ять)"]
+        PlayerNode["Плеєр stream/player.html<br/>(ABR HLS)"]
+        EdgeAI["Модуль ai/detect.py (edge)<br/>(SSD-MobileNet v1 float32, 29,5 МБ,<br/>EDGE_THREADS=1, CPUExecutionProvider)"]
+
+        subgraph EdgeNet ["Docker-мережа edge (прототип ЛР3)"]
+            SensorsC["sensors<br/>(том sensors-data: boot.txt)"]
+            EdgeBrokerC["edge-broker<br/>(Mosquitto, 0.5 CPU, 128m)"]
+            GatewayC["gateway<br/>(мережі edge+cloud, том edge-data:<br/>outbox.db, 0.25 CPU, 128m)"]
+        end
+
         AppNode -->|Виконується на| OS
         OS -->|Керує| HW
+        AppNode -->|Відтворення відео| PlayerNode
+        SensorsC -->|MQTT QoS 0/1| EdgeBrokerC
+        EdgeBrokerC -->|tele| GatewayC
     end
 
-    subgraph ServerNode ["Хмара Supabase (Серверний вузол)"]
-        AuthNode["Supabase Auth\n(Сервіс автентифікації)"]
-        DBNode["PostgreSQL\n(База даних метрик)"]
-        StorageNode["Supabase Storage\n(Сховище медіафайлів S3)"]
+    subgraph MediaPrep ["Підготовка медіа (ПК розробника, ЛР2, ЛР4)"]
+        PipeNode["pipeline/pipeline.py<br/>(OpenCV, FFmpeg: H.264 / AV1)"]
+        PackNode["stream/package.sh<br/>(HLS 720p/480p/360p, сегменти 2 с)"]
+        PipeNode -->|reference.mkv| PackNode
     end
 
-    %% Мережева взаємодія
-    AppNode <-->|"HTTPS / REST API\n(Синхронізація даних)"| DBNode
-    AppNode <-->|"HTTPS\n(Авторизація JWT)"| AuthNode
-    AppNode <-->|"HTTPS\n(Стрим відео / Завантаження фото)"| StorageNode
+    subgraph ServerNode ["Серверний / хмарний вузол (ServerNode)"]
+        AuthNode["Supabase Auth<br/>(JWT)"]
+        DBNode["PostgreSQL<br/>(База даних метрик)"]
+        StorageNode["Supabase Storage<br/>(S3: фото JPEG, HLS .m3u8/.ts)"]
 
-    %% Стилізація
+        subgraph CloudNet ["Docker-мережа cloud (прототип ЛР3)"]
+            CloudBrokerC["cloud-broker<br/>(Mosquitto, 127.0.0.1:1883)"]
+            CollectorC["collector<br/>(том cloud-data: telemetry.db)"]
+            SubC["mosquitto_sub / stats.py<br/>(діагностика)"]
+        end
+
+        CloudBrokerC -->|tele| CollectorC
+        CloudBrokerC -.->|tele, state| SubC
+    end
+
+    AppNode <-->|"HTTPS / REST API"| DBNode
+    AppNode <-->|"HTTPS (JWT)"| AuthNode
+    AppNode <-->|"HTTPS (фото JPEG)"| StorageNode
+    StorageNode -->|"HTTPS (HLS ABR)"| PlayerNode
+    PackNode -->|"Завантаження сегментів"| StorageNode
+    PipeNode -.->|"Виклик моделі (ADR-0007)"| EdgeAI
+    GatewayC -->|"MQTT QoS 1 (UPLINK 1000 кбіт/с)"| CloudBrokerC
+
     classDef node fill:#1f77b4,stroke:#fff,stroke-width:2px,color:#fff;
     classDef cloud fill:#ff7f0e,stroke:#fff,stroke-width:2px,color:#fff;
     classDef hardware fill:#2ca02c,stroke:#fff,stroke-width:2px,color:#fff;
-    
-    class AppNode,OS node;
+    classDef ai fill:#0f766e,stroke:#fff,stroke-width:2px,color:#fff;
+
+    class AppNode,OS,PlayerNode,PipeNode,PackNode,EdgeBrokerC,GatewayC,CloudBrokerC,CollectorC,SubC node;
     class AuthNode,DBNode,StorageNode cloud;
-    class HW hardware;
+    class HW,SensorsC hardware;
+    class EdgeAI ai;

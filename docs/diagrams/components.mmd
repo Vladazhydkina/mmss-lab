@@ -1,41 +1,71 @@
-graph TD
-    subgraph FitTrackApp [Мобільний застосунок FitTrack]
-        UI["Інтерфейс користувача\n(Екрани та навігація)"]
-        WorkoutManager["Менеджер тренувань\n(Логіка метрик та нагород)"]
-        Timer["Логічний таймер\n(Контроль відпочинку)"]
-        MediaController["Мультимедійний контролер\n(Відеоплеєр та обробка фото)"]
-        LocalStorage[("Локальне сховище\nОфлайн-буфер")]
-        ApiClient["Служба синхронізації\n(API Клієнт)"]
+flowchart TD
+    subgraph FitTrackApp ["Мобільний застосунок FitTrack (ЛР1)"]
+        UI["Інтерфейс користувача<br/>(Екрани та навігація)"]
+        WorkoutManager["Менеджер тренувань<br/>(Метрики та нагороди)"]
+        Timer["Логічний таймер<br/>(Контроль відпочинку)"]
+        MediaController["Мультимедійний контролер<br/>(Відеоплеєр і фото)"]
+        LocalStorage[("Локальне сховище<br/>(Офлайн-буфер)")]
+        ApiClient["Служба синхронізації<br/>(API-клієнт)"]
     end
 
-    %% Зовнішні системи та обладнання (для розуміння контексту)
-    Supabase["Supabase\n(Хмарна БД та Storage)"]
-    HW_Haptics(("Актуатори\nВібро/Звук"))
-    HW_Camera(("Сенсор\nКамера"))
+    subgraph MediaAI ["Конвеєр відео, ІМ і доставляння (ЛР2, ЛР4)"]
+        SourceVideo[("data/source.mp4<br/>(1920x1080, 30 fps)")]
+        Pipeline["Конвеєр pipeline/pipeline.py<br/>(transform, H.264 / AV1)"]
+        Detector["Модуль ai/detect.py<br/>(SSD-MobileNet v1 float32,<br/>1 потік, THRESHOLD=0.45)"]
+        PeopleCSV[("results/people.csv<br/>і encoding.csv")]
+        Packager["Пакувальник stream/package.sh<br/>(HLS H.264: 720p/480p/360p, 2 с)"]
+        Player["Вебплеєр stream/player.html<br/>(Адаптивне відтворення ABR)"]
+    end
 
-    %% Внутрішні потоки даних та керування
+    subgraph Telemetry ["Контур телеметрії edge-cloud (ЛР3)"]
+        Sensors["Сенсори smart/sensors.py<br/>(weight-1, reps-1, haptic-1)"]
+        EdgeBroker["Брокер edge-broker<br/>(Mosquitto, мережа edge)"]
+        Gateway["Шлюз smart/gateway.py<br/>(Store-and-forward, QoS 1)"]
+        OutboxDB[("data/outbox.db<br/>(SQLite WAL, MAX_ROWS)")]
+        CloudBroker["Брокер cloud-broker<br/>(Mosquitto, мережа cloud)"]
+        Collector["Підписник smart/collector.py<br/>(Валідація, дедуплікація)"]
+        TelemetryDB[("data/telemetry.db<br/>(SQLite)")]
+        ExtraSub["Діагностичний підписник<br/>(mosquitto_sub)"]
+    end
+
+    Supabase["Supabase<br/>(Auth, PostgreSQL, Storage)"]
+    HW_Haptics(("Актуатори<br/>Вібро / Звук"))
+    HW_Camera(("Сенсор<br/>Камера"))
+
     UI -->|Команди користувача| WorkoutManager
-    UI -->|Запит відтворення відео| MediaController
-    
-    WorkoutManager -->|Збереження результатів| LocalStorage
-    WorkoutManager -->|Запуск/Зупинка| Timer
-    
-    Timer -->|Апаратне переривання| HW_Haptics
-    MediaController -->|Отримання RAW даних| HW_Camera
-    
-    LocalStorage -->|Читання/Запис локальних метрик| ApiClient
-    MediaController <-->|Стрим відео / Завантаження стиснутих фото| ApiClient
-    
-    %% Зовнішні мережеві запити
-    ApiClient <-->|Асинхронний мережевий обмін| Supabase
+    UI -->|Запит відео| MediaController
+    WorkoutManager -->|Збереження метрик| LocalStorage
+    WorkoutManager -->|Запуск / зупинка| Timer
+    Timer -->|Нативне переривання| HW_Haptics
+    MediaController -->|RAW фото| HW_Camera
+    LocalStorage -->|Черга метрик| ApiClient
+    MediaController <-->|Фото JPEG / запит HLS| ApiClient
+    ApiClient <-->|HTTPS / REST / JWT| Supabase
 
-    %% Стилізація компонентів
+    SourceVideo -->|Кадри BGR| Pipeline
+    Pipeline <-->|Кадри 2 Гц / рамки| Detector
+    Pipeline -->|Журнали| PeopleCSV
+    Pipeline -->|reference.mkv| Packager
+    Packager -->|Статичні .m3u8 / .ts| Supabase
+    Supabase -->|HLS-потік| Player
+    MediaController -.->|Інтеграція плеєра| Player
+
+    Sensors -->|MQTT QoS 0/1: tele, state| EdgeBroker
+    EdgeBroker -->|fittrack/+/+/tele| Gateway
+    Gateway <-->|Запис / видалення після PUBACK| OutboxDB
+    Gateway -->|MQTT QoS 1, 1000 кбіт/с| CloudBroker
+    CloudBroker -->|fittrack/+/+/tele| Collector
+    Collector -->|Ідемпотентний запис| TelemetryDB
+    CloudBroker -->|Підписка без правок видавців| ExtraSub
+
     classDef internal fill:#1f77b4,stroke:#fff,stroke-width:2px,color:#fff;
     classDef storage fill:#9467bd,stroke:#fff,stroke-width:2px,color:#fff;
     classDef external fill:#ff7f0e,stroke:#fff,stroke-width:2px,color:#fff;
     classDef hardware fill:#2ca02c,stroke:#fff,stroke-width:2px,color:#fff;
+    classDef ai fill:#0f766e,stroke:#fff,stroke-width:2px,color:#fff;
 
-    class UI,WorkoutManager,Timer,MediaController,ApiClient internal;
-    class LocalStorage storage;
-    class Supabase external;
-    class HW_Haptics,HW_Camera hardware;
+    class UI,WorkoutManager,Timer,MediaController,ApiClient,Pipeline,Packager,Player,Gateway,Collector,ExtraSub internal;
+    class LocalStorage,SourceVideo,PeopleCSV,OutboxDB,TelemetryDB storage;
+    class Supabase,EdgeBroker,CloudBroker external;
+    class HW_Haptics,HW_Camera,Sensors hardware;
+    class Detector ai;
