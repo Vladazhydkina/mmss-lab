@@ -3,3 +3,6 @@
 data/
 stream/hls/**/*.ts
 stream/dash/*.m4s
+ai/models/*.onnx
+__pycache__/
+*.pyc

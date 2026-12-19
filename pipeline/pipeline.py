@@ -2,10 +2,14 @@ import csv
 import os
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 import cv2
+
+sys.path.insert(0, "ai")
+from detect import Detector
 
 SRC = Path("data/source.mp4")
 REF = Path("data/reference.mkv")
@@ -15,6 +19,11 @@ CSV_FILE = Path("results/encoding.csv")
 WIDTH, HEIGHT, FPS = 1280, 720, 30
 SECONDS = 20
 DEPTH = 24
+
+MODEL, THREADS = "float32", 1
+ANALYSIS_FPS = 2
+DETECTOR = Detector(MODEL, THREADS)
+state = {"boxes": [], "rows": []}
 
 os.environ.setdefault("SVT_LOG", "1")
 
@@ -27,12 +36,28 @@ VARIANTS = [
 
 
 def process(frame, t):
+    if round(t * FPS) % (FPS // ANALYSIS_FPS) == 0:
+        start = time.perf_counter()
+        state["boxes"] = DETECTOR(frame)
+        state["rows"].append((
+            f"{t:.2f}",
+            len(state["boxes"]),
+            round(1000 * (time.perf_counter() - start)),
+        ))
+    for y0, x0, y1, x1 in state["boxes"]:
+        cv2.rectangle(
+            frame,
+            (int(x0 * WIDTH), int(y0 * HEIGHT)),
+            (int(x1 * WIDTH), int(y1 * HEIGHT)),
+            (0, 255, 0),
+            2,
+        )
     overlay = frame.copy()
-    cv2.rectangle(overlay, (16, 16), (330, 78), (20, 20, 20), -1)
+    cv2.rectangle(overlay, (16, 16), (430, 78), (20, 20, 20), -1)
     cv2.addWeighted(overlay, 0.55, frame, 0.45, 0, frame)
     cv2.putText(
-        frame, f"FitTrack | {t:5.2f} s", (26, 42),
-        cv2.FONT_HERSHEY_SIMPLEX, 0.72, (255, 255, 255), 2, cv2.LINE_AA,
+        frame, f"FitTrack | {t:5.2f} s | people: {len(state['boxes'])}", (26, 42),
+        cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2, cv2.LINE_AA,
     )
     cv2.putText(
         frame, "Bulgarian Split Squat", (26, 66),
@@ -130,6 +155,10 @@ def main():
     CSV_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     frames = transform()
+    with open("results/people.csv", "w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows(
+            [("t_s", "people", "frame_ms")] + state["rows"]
+        )
     duration = frames / FPS
     raw_kbps = WIDTH * HEIGHT * FPS * DEPTH / 1000
     print(f"Еталон: {frames} кадрів, {duration:.1f} с, {WIDTH}x{HEIGHT}, {FPS} кадр/с")
