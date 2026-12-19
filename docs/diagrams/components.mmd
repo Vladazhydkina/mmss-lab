@@ -1,0 +1,41 @@
+graph TD
+    subgraph FitTrackApp [Мобільний застосунок FitTrack]
+        UI["Інтерфейс користувача\n(Екрани та навігація)"]
+        WorkoutManager["Менеджер тренувань\n(Логіка метрик та нагород)"]
+        Timer["Логічний таймер\n(Контроль відпочинку)"]
+        MediaController["Мультимедійний контролер\n(Відеоплеєр та обробка фото)"]
+        LocalStorage[("Локальне сховище\nОфлайн-буфер")]
+        ApiClient["Служба синхронізації\n(API Клієнт)"]
+    end
+
+    %% Зовнішні системи та обладнання (для розуміння контексту)
+    Supabase["Supabase\n(Хмарна БД та Storage)"]
+    HW_Haptics(("Актуатори\nВібро/Звук"))
+    HW_Camera(("Сенсор\nКамера"))
+
+    %% Внутрішні потоки даних та керування
+    UI -->|Команди користувача| WorkoutManager
+    UI -->|Запит відтворення відео| MediaController
+    
+    WorkoutManager -->|Збереження результатів| LocalStorage
+    WorkoutManager -->|Запуск/Зупинка| Timer
+    
+    Timer -->|Апаратне переривання| HW_Haptics
+    MediaController -->|Отримання RAW даних| HW_Camera
+    
+    LocalStorage -->|Читання/Запис локальних метрик| ApiClient
+    MediaController <-->|Стрим відео / Завантаження стиснутих фото| ApiClient
+    
+    %% Зовнішні мережеві запити
+    ApiClient <-->|Асинхронний мережевий обмін| Supabase
+
+    %% Стилізація компонентів
+    classDef internal fill:#1f77b4,stroke:#fff,stroke-width:2px,color:#fff;
+    classDef storage fill:#9467bd,stroke:#fff,stroke-width:2px,color:#fff;
+    classDef external fill:#ff7f0e,stroke:#fff,stroke-width:2px,color:#fff;
+    classDef hardware fill:#2ca02c,stroke:#fff,stroke-width:2px,color:#fff;
+
+    class UI,WorkoutManager,Timer,MediaController,ApiClient internal;
+    class LocalStorage storage;
+    class Supabase external;
+    class HW_Haptics,HW_Camera hardware;

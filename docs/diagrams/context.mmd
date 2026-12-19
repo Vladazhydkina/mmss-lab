@@ -1,0 +1,35 @@
+graph TD
+    %% Користувачі (Actors)
+    Athlete((Спортсмен))
+    Trainer((Тренер))
+
+    %% Головна система
+    System[FitTrack\nМультимедійна смартсистема]
+
+    %% Зовнішні системи та апаратне забезпечення
+    Supabase[Supabase\nBaaS: Auth, DB, Storage]
+    Sensors[Камера смартфона\nСенсор]
+    Haptics[Вібромотор та Динамік\nАктуатори]
+
+    %% Зв'язки та потоки даних
+    Athlete -->|Вводить метрики підходів| System
+    Athlete -->|Керує логічним таймером| System
+    System -->|Мультимедіа: відеоінструкції| Athlete
+    
+    Trainer -->|Аналізує метрики| System
+    Trainer -->|Переглядає медіа прогресу| System
+    
+    System <-->|JSON запити / JWT авторизація| Supabase
+    System <-->|Завантаження / Віддача MP4 та JPEG| Supabase
+    
+    Sensors -->|Передає RAW фотографії| System
+    System -->|Викликає API вібрації та звуку| Haptics
+
+    %% Стилізація
+    classDef system fill:#1f77b4,stroke:#fff,stroke-width:2px,color:#fff;
+    classDef external fill:#ff7f0e,stroke:#fff,stroke-width:2px,color:#fff;
+    classDef hardware fill:#2ca02c,stroke:#fff,stroke-width:2px,color:#fff;
+    
+    class System system;
+    class Supabase external;
+    class Sensors,Haptics hardware;

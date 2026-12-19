@@ -1,0 +1,29 @@
+graph TD
+    subgraph ClientNode ["Смартфон користувача (Клієнтський вузол)"]
+        AppNode["Мобільний застосунок FitTrack\n(React Native)"]
+        OS["Операційна система\n(iOS / Android)"]
+        HW["Апаратне забезпечення\n(Камера, Haptics, Пам'ять)"]
+        
+        AppNode -->|Виконується на| OS
+        OS -->|Керує| HW
+    end
+
+    subgraph ServerNode ["Хмара Supabase (Серверний вузол)"]
+        AuthNode["Supabase Auth\n(Сервіс автентифікації)"]
+        DBNode["PostgreSQL\n(База даних метрик)"]
+        StorageNode["Supabase Storage\n(Сховище медіафайлів S3)"]
+    end
+
+    %% Мережева взаємодія
+    AppNode <-->|"HTTPS / REST API\n(Синхронізація даних)"| DBNode
+    AppNode <-->|"HTTPS\n(Авторизація JWT)"| AuthNode
+    AppNode <-->|"HTTPS\n(Стрим відео / Завантаження фото)"| StorageNode
+
+    %% Стилізація
+    classDef node fill:#1f77b4,stroke:#fff,stroke-width:2px,color:#fff;
+    classDef cloud fill:#ff7f0e,stroke:#fff,stroke-width:2px,color:#fff;
+    classDef hardware fill:#2ca02c,stroke:#fff,stroke-width:2px,color:#fff;
+    
+    class AppNode,OS node;
+    class AuthNode,DBNode,StorageNode cloud;
+    class HW hardware;
