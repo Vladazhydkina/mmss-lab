@@ -1,1 +1,5 @@
 .DS_Store
+.venv/
+data/
+stream/hls/**/*.ts
+stream/dash/*.m4s
